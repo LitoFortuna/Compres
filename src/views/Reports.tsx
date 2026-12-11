@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
   ChevronDown
 } from 'lucide-react';
+import StatusBadge from '../components/StatusBadge';
 import { STATUS_LABELS, CATEGORIES, getAreaName as fallbackGetAreaName } from '../constants';
 import { cn } from '../lib/utils';
 import { importExportService } from '../services/importExportService';
@@ -233,7 +234,7 @@ export default function Reports() {
             <tbody className="divide-y divide-white/[0.02]">
               {filteredData.map((request) => (
                 <tr key={request.id} className="hover:bg-white/[0.01] transition-colors group">
-                  <td className="px-8 py-5 font-black text-xs text-brand-primary">
+                  <td className="px-8 py-5 font-black text-xs text-brand-primary whitespace-nowrap">
                     {request.code || request.id}
                   </td>
                   <td className="px-8 py-6">
@@ -248,12 +249,7 @@ export default function Reports() {
                     <span className="text-xs font-black text-white">{((request.finalAmount ?? request.estimatedAmount) || 0).toLocaleString()} €</span>
                   </td>
                   <td className="px-8 py-6">
-                    <span className={cn(
-                      "px-3 py-1 rounded-full text-[9px] font-black tracking-widest uppercase shadow-sm",
-                      STATUS_LABELS[request.status]?.color || 'bg-slate-100 text-slate-800'
-                    )}>
-                      {STATUS_LABELS[request.status]?.label}
-                    </span>
+                    <StatusBadge status={request.status} />
                   </td>
                   <td className="px-8 py-6 text-right">
                     <Link to={`/compres/${request.id}`} className="inline-block p-2 bg-white/5 rounded-xl text-slate-500 hover:text-brand-primary transition-all">

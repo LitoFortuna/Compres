@@ -1,9 +1,10 @@
 import { jsPDF } from 'jspdf';
 import { PurchaseRequest, Quote, Attachment } from '../types';
-import { STATUS_LABELS } from '../constants';
-import { hasItems, lineEstimated, lineFinal } from '../lib/requestItems';
+import { STATUS_LABELS, ATTACHMENT_CATEGORIES } from '../constants';
+import { hasItems, getRequestItems, lineEstimated, lineFinal, itemsEstimatedTotal, itemsFinalTotal } from '../lib/requestItems';
 import { workflowService } from './workflowService';
 
+type RGB = [number, number, number];
 const NOT_REQUIRED = 'No requerida';
 type ApprovalStep = 'pendent_coordinacio' | 'pendent_direccio' | 'pendent_finances';
 // Text del nivell de validació a l'Excel: data, "No requerida" (saltat pel càrrec de qui l'envia) o "Pendent"
@@ -20,302 +21,313 @@ import { SOM_LLAR_LOGO_BASE64 } from './somLlarLogoBase64';
 
 export const exportService = {
   /**
-   * Genera i descarrega la Full de Comanda Oficial en format PDF
+   * Genera i descarrega el Full de Comanda oficial en PDF amb tota la informació de l'expedient:
+   * dades, lliurament, articles i imports, pressupostos, signatures, observacions i documents.
    */
   generatePurchaseOrderPDF(
     request: PurchaseRequest,
     quotes: Quote[] = [],
     attachments: Attachment[] = []
   ) {
-    const doc = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4'
-    });
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
-    const primaryColor = [102, 36, 131]; // Som Llar Brand Purple (#662483)
-    const darkColor = [30, 41, 59];
-    const lightSlate = [100, 116, 139];
+    const primary: RGB = [102, 36, 131]; // Morat corporatiu Som Llar (#662483)
+    const dark: RGB = [30, 41, 59];
+    const slate: RGB = [100, 116, 139];
+    const green: RGB = [16, 185, 129];
+    const LEFT = 15;
+    const WIDTH = 180;
+    const BOTTOM = 278;
+    const ordered = ORDERED_STATUSES.includes(request.status);
+    const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('ca-ES') : '');
+    const eur = (n?: number) => `${(Number(n) || 0).toLocaleString('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    const color = (c: RGB) => doc.setTextColor(c[0], c[1], c[2]);
+
+    let y = 0;
+    const ensureSpace = (needed: number) => {
+      if (y + needed > BOTTOM) { doc.addPage(); y = 20; }
+    };
+    // keepWith: espai del contingut que ha d'anar a la mateixa pàgina que el títol
+    const sectionTitle = (title: string, keepWith = 10) => {
+      ensureSpace(8 + keepWith);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      color(primary);
+      doc.text(title, LEFT, y);
+      doc.setDrawColor(233, 213, 255);
+      doc.setLineWidth(0.3);
+      doc.line(LEFT, y + 1.5, LEFT + WIDTH, y + 1.5);
+      y += 7;
+    };
+    // Parelles etiqueta/valor en dues columnes
+    const fieldGrid = (fields: [string, string][]) => {
+      doc.setFontSize(8.5);
+      const colW = WIDTH / 2;
+      for (let i = 0; i < fields.length; i += 2) {
+        const pair = fields.slice(i, i + 2).map(([label, value]) => ({
+          label, lines: doc.splitTextToSize(value || '-', colW - 40) as string[]
+        }));
+        const h = Math.max(...pair.map(p => p.lines.length)) * 4 + 1.5;
+        ensureSpace(h);
+        pair.forEach((p, j) => {
+          const x = LEFT + j * colW;
+          doc.setFont('helvetica', 'bold');
+          color(dark);
+          doc.text(`${p.label}:`, x, y);
+          doc.setFont('helvetica', 'normal');
+          color(slate);
+          doc.text(p.lines, x + 38, y);
+        });
+        y += h;
+      }
+      y += 3;
+    };
+    const paragraph = (label: string, text: string) => {
+      doc.setFontSize(8.5);
+      ensureSpace(10);
+      if (label) {
+        doc.setFont('helvetica', 'bold');
+        color(dark);
+        doc.text(label, LEFT, y);
+        y += 4.5;
+      }
+      doc.setFont('helvetica', 'normal');
+      color(slate);
+      (doc.splitTextToSize(text || '-', WIDTH) as string[]).forEach(line => {
+        ensureSpace(4.5);
+        doc.text(line, LEFT, y);
+        y += 4.2;
+      });
+      y += 3;
+    };
 
     // Capçalera
     doc.setFillColor(248, 250, 252);
-    doc.rect(0, 0, 210, 45, 'F');
-
-    // Logotip oficial de Som Llar (amb fallback a text)
+    doc.rect(0, 0, 210, 42, 'F');
     try {
-      doc.addImage(SOM_LLAR_LOGO_BASE64, 'PNG', 15, 9, 46, 10.3);
+      doc.addImage(SOM_LLAR_LOGO_BASE64, 'PNG', LEFT, 9, 46, 10.3);
     } catch {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(20);
-      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-      doc.text('SOM LLAR', 15, 20);
+      color(primary);
+      doc.text('SOM LLAR', LEFT, 20);
     }
-
-    doc.setFontSize(8.5);
-    doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
     doc.setFont('helvetica', 'normal');
-    doc.text("ASSOCIACIÓ SOM LLAR - GESTIÓ INTEGRAL DE COMPRES", 15, 26);
     doc.setFontSize(8);
-    doc.text("CIF: G-63024823 | www.somllar.cat", 15, 31);
+    color(slate);
+    doc.text('ASSOCIACIÓ SOM LLAR - GESTIÓ INTEGRAL DE COMPRES', LEFT, 26);
+    doc.text('CIF: G-63024823 | www.somllar.cat', LEFT, 31);
 
-    // Codi d'expedient destacat
     doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    color(primary);
+    doc.text('FULL DE COMANDA', 195, 14, { align: 'right' });
     doc.setFontSize(14);
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text(request.code || request.id, 195, 20, { align: 'right' });
-
-    doc.setFontSize(9);
-    doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
+    color(dark);
+    doc.text(request.code || request.id, 195, 21, { align: 'right' });
     doc.setFont('helvetica', 'normal');
-    doc.text(`Data d'emissió: ${new Date().toLocaleDateString('ca-ES')}`, 195, 26, { align: 'right' });
-    
+    doc.setFontSize(8.5);
+    color(slate);
     const statusLabel = STATUS_LABELS[request.status]?.label || request.status;
-    doc.text(`Estat: ${statusLabel.toUpperCase()}`, 195, 31, { align: 'right' });
-
-    // Línia separadora
+    doc.text(`Estat: ${statusLabel.toUpperCase()}`, 195, 27, { align: 'right' });
+    doc.text(`Document generat el ${new Date().toLocaleDateString('ca-ES')}`, 195, 32, { align: 'right' });
     doc.setDrawColor(226, 232, 240);
     doc.setLineWidth(0.5);
-    doc.line(15, 45, 195, 45);
+    doc.line(LEFT, 42, 195, 42);
+    y = 52;
 
-    let currentY = 55;
+    // 1. Dades de l'expedient
+    sectionTitle("1. DADES DE L'EXPEDIENT");
+    const solicitant = request.requestingTechnicianName || request.createdByUserName || '-';
+    const solicitantEmail = request.requestingTechnicianEmail || request.createdByUserEmail;
+    fieldGrid([
+      ['Sol·licitant', solicitantEmail ? `${solicitant} (${solicitantEmail})` : solicitant],
+      ['Registrada per', request.createdByUserName || '-'],
+      ['Data sol·licitud', fmtDate(request.createdAt)],
+      ['Àrea d\'imputació', request.areaName || request.areaId || '-'],
+      ['Projecte', request.projectName || request.projectId || '-'],
+      ['Codi analític', request.analyticCode || '-'],
+      ['Categoria', [request.category, request.subcategory].filter(Boolean).join(' / ') || '-'],
+      ['Tipus de compra', request.purchaseType === 'servei' ? 'Servei' : 'Bé'],
+      ['Urgència', (request.urgency || '-').toUpperCase()],
+      ['Termini límit', request.deadline || 'Sense data límit'],
+      ['Concurrència', request.requiresThreeQuotes ? 'Obligatori 3 pressupostos' : 'Compra directa'],
+      ['Proveïdor/s', request.supplierName || 'Pendent d\'adjudicació'],
+    ]);
 
-    // Bloc 1: Dades Generals de la Compra
+    // 2. Lliurament
+    sectionTitle('2. LLIURAMENT I RECEPCIÓ');
+    fieldGrid([
+      ['Lloc de recepció', request.deliveryCenterName || request.destinationCenterName || 'Sense centre especificat'],
+      ['Destí (ús)', request.destinationCenterName || 'Sense centre especificat'],
+      ['Persona receptora', request.receiverEmail || 'Responsables del centre'],
+      ['Comanda emesa', fmtDate(request.orderIssuedAt) || 'Pendent'],
+      ['Recepció completa', fmtDate(request.receivedAt) || (request.partiallyReceivedAt ? `Parcial (${fmtDate(request.partiallyReceivedAt)})` : 'Pendent')],
+      ['Tancament', fmtDate(request.closedAt) || 'Pendent'],
+    ]);
+
+    // 3. Descripció i justificació
+    sectionTitle('3. DESCRIPCIÓ I JUSTIFICACIÓ');
+    paragraph('Descripció del material o servei:', request.itemDescription || 'Sense descripció');
+    paragraph('Memòria justificativa de la necessitat:', request.justification || 'Sense justificació detallada.');
+
+    // 4. Articles i imports
+    sectionTitle('4. ARTICLES I IMPORTS');
+    const items = getRequestItems(request);
+    const cols = { qty: LEFT + 1, desc: LEFT + 11, supplier: 98, price: 150, total: 172, state: 195 };
+    ensureSpace(14);
+    doc.setFillColor(241, 245, 249);
+    doc.rect(LEFT, y - 4, WIDTH, 6, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("1. DADES DE L'EXPEDIENT", 15, currentY);
-
-    currentY += 8;
-    doc.setFillColor(248, 250, 252);
-    doc.roundedRect(15, currentY, 180, 42, 2, 2, 'F');
-    doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(15, currentY, 180, 42, 2, 2, 'S');
-
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("Sol·licitant:", 20, currentY + 8);
-    doc.text("Àrea d'Imputació:", 20, currentY + 16);
-    doc.text("Centre de Destí:", 20, currentY + 24);
-    doc.text("Codi Analític:", 20, currentY + 32);
-
+    doc.setFontSize(7.5);
+    color(dark);
+    doc.text('Qt.', cols.qty, y);
+    doc.text('Article', cols.desc, y);
+    doc.text('Proveïdor', cols.supplier, y);
+    doc.text(ordered ? 'Preu u. acordat' : 'Preu u. estimat', cols.price, y, { align: 'right' });
+    doc.text('Subtotal', cols.total, y, { align: 'right' });
+    doc.text('Estat', cols.state, y, { align: 'right' });
+    y += 6;
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-    doc.text(request.requestingTechnicianName || request.createdByUserName || 'N/A', 65, currentY + 8);
-    doc.text(request.areaName || request.areaId || 'General', 65, currentY + 16);
-    doc.text(request.destinationCenterName || 'Sense centre especificat', 65, currentY + 24);
-    doc.text(request.analyticCode || 'N/A', 65, currentY + 32);
+    items.forEach(it => {
+      const descLines = doc.splitTextToSize(it.description || '', 75) as string[];
+      if (it.productUrl) descLines.push(...(doc.splitTextToSize(it.productUrl, 75) as string[]));
+      const supplierLines = doc.splitTextToSize(it.supplierName || '-', 32) as string[];
+      const rowHeight = Math.max(descLines.length, supplierLines.length) * 3.8 + 2;
+      ensureSpace(rowHeight);
+      color(it.status === 'rebutjada' ? slate : dark);
+      const unit = ordered ? (it.finalUnitPrice ?? it.unitPrice) : it.unitPrice;
+      doc.text(String(it.quantity), cols.qty, y);
+      doc.text(descLines, cols.desc, y);
+      doc.text(supplierLines, cols.supplier, y);
+      doc.text(eur(unit), cols.price, y, { align: 'right' });
+      doc.text(eur(ordered ? lineFinal(it) : lineEstimated(it)), cols.total, y, { align: 'right' });
+      doc.text(itemStateLabel(request, it), cols.state, y, { align: 'right' });
+      y += rowHeight;
+    });
 
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("Tipus de Compra:", 115, currentY + 8);
-    doc.text("Nivell d'Urgència:", 115, currentY + 16);
-    doc.text("Termini Límit:", 115, currentY + 24);
-    doc.text("Concurrència:", 115, currentY + 32);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-    doc.text((request.purchaseType || 'Bé').toUpperCase(), 155, currentY + 8);
-    doc.text(request.urgency.toUpperCase(), 155, currentY + 16);
-    doc.text(request.deadline || 'Sense data límit', 155, currentY + 24);
-    doc.text(request.requiresThreeQuotes ? 'Obligatori 3 Pressupostos' : 'Directa', 155, currentY + 32);
-
-    currentY += 50;
-
-    // Bloc 2: Descripció del Bé o Servei
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("2. DESCRIPCIÓ DE LA COMPRA I JUSTIFICACIÓ", 15, currentY);
-
-    currentY += 7;
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
-    doc.text("Descripció del material o servei sol·licitat:", 15, currentY);
-    
-    currentY += 5;
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    const splitDesc = doc.splitTextToSize(request.itemDescription || 'Sense descripció', 180);
-    doc.text(splitDesc, 15, currentY);
-    currentY += (splitDesc.length * 4.5) + 4;
-
-    // Taula d'articles (sol·licituds amb diverses línies)
-    if (hasItems(request)) {
-      const ordered = ORDERED_STATUSES.includes(request.status);
-      const cols = { qty: 15, desc: 27, supplier: 105, price: 145, total: 165, state: 195 };
-      const ensureSpace = (needed: number) => {
-        if (currentY + needed > 280) { doc.addPage(); currentY = 20; }
-      };
-      ensureSpace(14);
-      doc.setFillColor(241, 245, 249);
-      doc.rect(15, currentY - 4, 180, 6, 'F');
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-      doc.text('Qt.', cols.qty + 1, currentY);
-      doc.text('Article', cols.desc, currentY);
-      doc.text('Proveïdor', cols.supplier, currentY);
-      doc.text(ordered ? 'Preu u. acordat' : 'Preu u. estimat', cols.price, currentY, { align: 'right' });
-      doc.text('Subtotal', cols.total + 8, currentY, { align: 'right' });
-      doc.text('Estat', cols.state - 1, currentY, { align: 'right' });
-      currentY += 6;
-      doc.setFont('helvetica', 'normal');
-      request.items!.forEach(it => {
-        const descLines = doc.splitTextToSize(it.description || '', 75);
-        const supplierLines = doc.splitTextToSize(it.supplierName || '-', 36);
-        const rowHeight = Math.max(descLines.length, supplierLines.length) * 4 + 1.5;
-        ensureSpace(rowHeight);
-        const rejected = it.status === 'rebutjada';
-        if (rejected) doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-        else doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-        const unit = ordered ? (it.finalUnitPrice ?? it.unitPrice) : it.unitPrice;
-        doc.text(String(it.quantity), cols.qty + 1, currentY);
-        doc.text(descLines, cols.desc, currentY);
-        doc.text(supplierLines, cols.supplier, currentY);
-        doc.text(`${(Number(unit) || 0).toLocaleString('ca-ES')} €`, cols.price, currentY, { align: 'right' });
-        doc.text(`${(ordered ? lineFinal(it) : lineEstimated(it)).toLocaleString('ca-ES')} €`, cols.total + 8, currentY, { align: 'right' });
-        doc.text(itemStateLabel(request, it), cols.state - 1, currentY, { align: 'right' });
-        currentY += rowHeight;
-      });
-      doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-      currentY += 3;
-      ensureSpace(60);
-    }
-
-    doc.setFont('helvetica', 'bold');
-    doc.text("Memòria justificativa de la necessitat:", 15, currentY);
-    currentY += 5;
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-    const splitJust = doc.splitTextToSize(request.justification || 'Sense justificació detallada.', 180);
-    doc.text(splitJust, 15, currentY);
-    currentY += (splitJust.length * 4.5) + 8;
-
-    // Bloc 3: Proveïdor i Condicions Econòmiques
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("3. ADJUDICACIÓ I VALORACIÓ ECONÒMICA", 15, currentY);
-
-    currentY += 7;
+    // Totals
+    const estimated = itemsEstimatedTotal(items);
+    const itemsSum = itemsFinalTotal(items);
+    const total = request.finalAmount ?? (ordered ? itemsSum : request.estimatedAmount);
+    ensureSpace(26);
+    y += 2;
     doc.setFillColor(250, 245, 255);
-    doc.roundedRect(15, currentY, 180, 24, 2, 2, 'F');
     doc.setDrawColor(233, 213, 255);
-    doc.roundedRect(15, currentY, 180, 24, 2, 2, 'S');
-
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("Proveïdor Adjudicatari:", 20, currentY + 8);
-    doc.text("Import Estimat Inicial:", 20, currentY + 16);
-
+    doc.roundedRect(LEFT, y, WIDTH, ordered ? 22 : 14, 2, 2, 'FD');
+    doc.setFontSize(8.5);
     doc.setFont('helvetica', 'normal');
-    doc.text(request.supplierName || 'Pendent d\'adjudicació', 65, currentY + 8);
-    doc.text(`${(request.estimatedAmount || 0).toLocaleString('ca-ES')} €`, 65, currentY + 16);
-
-    doc.setFont('helvetica', 'bold');
-    doc.text("IMPORT ADJUDICAT:", 120, currentY + 12);
-    doc.setFontSize(14);
-    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    const finalVal = request.finalAmount !== undefined ? request.finalAmount : request.estimatedAmount;
-    doc.text(`${finalVal.toLocaleString('ca-ES')} €`, 165, currentY + 12);
-
-    currentY += 34;
-
-    // Bloc 4: Signatures i Validesa
-    doc.setFontSize(11);
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.setFont('helvetica', 'bold');
-    doc.text("4. REGISTRE DIGITAL DE SIGNATURES I CONFORMITAT", 15, currentY);
-
-    currentY += 8;
-
-    // 3 caixes de firma
-    const boxWidth = 56;
-    const boxHeight = 32;
-
-    // Vora neutra slate per a les caixes de signatures
-    doc.setDrawColor(226, 232, 240);
-
-    // Coordinació
-    doc.setFillColor(248, 250, 252);
-    doc.roundedRect(15, currentY, boxWidth, boxHeight, 2, 2, 'FD');
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("VALIDACIÓ COORDINACIÓ", 18, currentY + 6);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-    if (request.coordinationApprovedAt) {
-      doc.setTextColor(16, 185, 129);
-      doc.text("SIGNAT DIGITALMENT", 18, currentY + 14);
-      doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-      doc.text(`Data: ${new Date(request.coordinationApprovedAt).toLocaleDateString('ca-ES')}`, 18, currentY + 20);
-      doc.text("Estat: Conforme", 18, currentY + 25);
-    } else if (workflowService.isStepSkipped(request, 'pendent_coordinacio')) {
-      doc.text(NOT_REQUIRED, 18, currentY + 16);
-      doc.text("pel càrrec de qui la sol·licita", 18, currentY + 21);
-    } else {
-      doc.text("Pendent de validació", 18, currentY + 18);
-    }
-
-    // Direcció d'Àrea
-    doc.setFillColor(248, 250, 252);
-    doc.roundedRect(77, currentY, boxWidth, boxHeight, 2, 2, 'FD');
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("DIRECCIÓ D'ÀREA", 80, currentY + 6);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-    if (request.areaDirectionApprovedAt) {
-      doc.setTextColor(16, 185, 129);
-      doc.text("SIGNAT DIGITALMENT", 80, currentY + 14);
-      doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-      doc.text(`Data: ${new Date(request.areaDirectionApprovedAt).toLocaleDateString('ca-ES')}`, 80, currentY + 20);
-      doc.text("Estat: Conforme", 80, currentY + 25);
-    } else {
-      if (workflowService.isStepSkipped(request, 'pendent_direccio')) {
-        doc.text(NOT_REQUIRED, 80, currentY + 16);
-        doc.text("pel càrrec de qui la sol·licita", 80, currentY + 21);
-      } else {
-        doc.text("Pendent de validació", 80, currentY + 18);
+    color(slate);
+    doc.text(`Import estimat inicial: ${eur(request.estimatedAmount || estimated)}`, LEFT + 5, y + 6);
+    if (ordered) {
+      doc.text(`Suma dels articles (preus acordats): ${eur(itemsSum)}`, LEFT + 5, y + 12);
+      if (request.finalAmount !== undefined && Math.abs(request.finalAmount - itemsSum) >= 0.01) {
+        doc.text(`Ajust (portes, descomptes, IVA...): ${eur(request.finalAmount - itemsSum)}`, LEFT + 5, y + 18);
       }
     }
-
-    // Finances
-    doc.setFillColor(248, 250, 252);
-    doc.roundedRect(139, currentY, boxWidth, boxHeight, 2, 2, 'FD');
-    doc.setFontSize(8);
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-    doc.text("ADM I FINANCES", 142, currentY + 6);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-    if (request.financeApprovedAt) {
-      doc.setTextColor(16, 185, 129);
-      doc.text("SIGNAT DIGITALMENT", 142, currentY + 14);
-      doc.setTextColor(lightSlate[0], lightSlate[1], lightSlate[2]);
-      doc.text(`Data: ${new Date(request.financeApprovedAt).toLocaleDateString('ca-ES')}`, 142, currentY + 20);
-      doc.text("Estat: Aprovat / Comptabilitzat", 142, currentY + 25);
-    } else if (workflowService.isStepSkipped(request, 'pendent_finances')) {
-      doc.text(NOT_REQUIRED, 142, currentY + 16);
-      doc.text("pel càrrec de qui la sol·licita", 142, currentY + 21);
-    } else {
-      doc.text("Pendent d'aprovació", 142, currentY + 18);
+    doc.setFontSize(9);
+    color(dark);
+    doc.text(ordered ? 'IMPORT TOTAL DE LA COMANDA' : 'IMPORT PREVIST', 190, y + 6, { align: 'right' });
+    doc.setFontSize(15);
+    color(primary);
+    doc.text(eur(total), 190, y + 14, { align: 'right' });
+    y += (ordered ? 22 : 14) + 8;
+
+    // 5. Pressupostos comparatius
+    if (quotes.length > 0) {
+      sectionTitle('5. PRESSUPOSTOS COMPARATIUS');
+      doc.setFontSize(8);
+      quotes.forEach(q => {
+        const just = doc.splitTextToSize(q.justification || '', 95) as string[];
+        const h = Math.max(1, just.length) * 3.8 + 2;
+        ensureSpace(h);
+        doc.setFont('helvetica', q.isSelected ? 'bold' : 'normal');
+        color(q.isSelected ? primary : dark);
+        doc.text(`${q.isSelected ? '[ADJUDICAT] ' : ''}${q.supplierName}`, LEFT, y);
+        doc.text(eur(q.amount), 110, y, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        color(slate);
+        if (just.length) doc.text(just, 115, y);
+        y += h;
+      });
+      y += 4;
     }
 
-    // Peu de pàgina
-    doc.setFontSize(7);
-    doc.setTextColor(148, 163, 184);
-    doc.text("Document oficial generat automàticament des del Portal de Compres Som Llar. Propietat de l'Associació Som Llar.", 105, 287, { align: 'center' });
+    // Signatures
+    const sigNum = quotes.length > 0 ? 6 : 5;
+    const boxW = 56;
+    const boxH = 36;
+    sectionTitle(`${sigNum}. REGISTRE DIGITAL DE SIGNATURES`, boxH + 4);
+    ensureSpace(boxH + 4);
+    const signatureBox = (x: number, title: string, step: ApprovalStep, at?: string, by?: string, comment?: string) => {
+      doc.setDrawColor(226, 232, 240);
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(x, y, boxW, boxH, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      color(dark);
+      doc.text(title, x + 3, y + 6);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      if (at) {
+        color(green);
+        doc.text('SIGNAT DIGITALMENT', x + 3, y + 12);
+        color(slate);
+        doc.text(doc.splitTextToSize(by || '-', boxW - 6) as string[], x + 3, y + 17);
+        doc.text(`Data: ${fmtDate(at)}`, x + 3, y + 25);
+        if (comment) doc.text((doc.splitTextToSize(`"${comment}"`, boxW - 6) as string[]).slice(0, 2), x + 3, y + 30);
+      } else if (workflowService.isStepSkipped(request, step)) {
+        color(slate);
+        doc.text(NOT_REQUIRED, x + 3, y + 14);
+        doc.text('pel càrrec de qui la sol·licita', x + 3, y + 19);
+      } else {
+        color(slate);
+        doc.text('Pendent de validació', x + 3, y + 16);
+      }
+    };
+    signatureBox(LEFT, 'COORDINACIÓ (N2)', 'pendent_coordinacio', request.coordinationApprovedAt, request.coordinationApprovedBy, request.coordinationComment);
+    signatureBox(LEFT + 62, "DIRECCIÓ D'ÀREA (N3)", 'pendent_direccio', request.areaDirectionApprovedAt, request.areaDirectionApprovedBy, request.areaDirectionComment);
+    signatureBox(LEFT + 124, 'ADM I FINANCES (N4)', 'pendent_finances', request.financeApprovedAt, request.financeApprovedBy, request.financeComment);
+    y += boxH + 8;
 
-    // Descarregar PDF
-    const fileName = `Comanda_${(request.code || request.id).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+    // Observacions i incidències
+    const notes = [request.observations, request.lastReturnComment && `Última esmena (${request.lastReturnedBy || ''}, ${fmtDate(request.lastReturnedAt)}): ${request.lastReturnComment}`,
+      request.rejectionComment && `Rebuig (${request.rejectedBy || ''}, ${fmtDate(request.rejectedAt)}): ${request.rejectionComment}`]
+      .filter(Boolean).join('\n\n');
+    if (notes) {
+      sectionTitle(`${sigNum + 1}. OBSERVACIONS`);
+      paragraph('', notes);
+    }
+
+    // Documents adjunts
+    if (attachments.length > 0) {
+      sectionTitle(`${sigNum + (notes ? 2 : 1)}. DOCUMENTS ADJUNTS`);
+      doc.setFontSize(8);
+      attachments.forEach(a => {
+        const category = ATTACHMENT_CATEGORIES.find(c => c.id === a.category)?.name || a.category;
+        const line = `• ${a.fileName} (${category}) - ${a.uploadedByUserName || ''}, ${fmtDate(a.createdAt)}`;
+        (doc.splitTextToSize(line, WIDTH) as string[]).forEach(l => {
+          ensureSpace(4.5);
+          doc.setFont('helvetica', 'normal');
+          color(slate);
+          doc.text(l, LEFT, y);
+          y += 4.2;
+        });
+      });
+    }
+
+    // Peu de pàgina a totes les pàgines
+    const pages = doc.getNumberOfPages();
+    for (let p = 1; p <= pages; p++) {
+      doc.setPage(p);
+      doc.setFontSize(7);
+      doc.setTextColor(148, 163, 184);
+      doc.text("Document oficial generat automàticament des del Portal de Compres Som Llar. Propietat de l'Associació Som Llar.", 105, 287, { align: 'center' });
+      doc.text(`${request.code || request.id} · Pàgina ${p} de ${pages}`, 195, 292, { align: 'right' });
+    }
+
+    const fileName = `Full_de_Comanda_${(request.code || request.id).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
     doc.save(fileName);
   },
 
