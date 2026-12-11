@@ -176,7 +176,7 @@ export default function Reports() {
             <input 
               type="text" 
               placeholder="Cerca per descripció o codi..." 
-              className="input-field pl-10 w-80 text-xs py-2.5"
+              className="input-field input-search w-80 text-xs py-2.5"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />

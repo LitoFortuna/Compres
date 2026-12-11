@@ -565,7 +565,7 @@ export function ActivityLogViewer({ users }: { users: User[] }) {
                 placeholder="Cercar per treballador, acció, exp..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="input-field pl-10 text-xs w-full"
+                className="input-field input-search text-xs w-full"
               />
               {searchTerm && (
                 <button onClick={() => setSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">

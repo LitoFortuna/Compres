@@ -135,7 +135,7 @@ export function EmailLogViewer({ users }: { users: User[] }) {
           <input
             type="text"
             placeholder="Cerca per destinatari, assumpte, expedient o qui l'ha provocat..."
-            className="input-field text-xs pl-9"
+            className="input-field input-search text-xs"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
           />

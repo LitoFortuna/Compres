@@ -313,7 +313,7 @@ export default function RequestsList({ user: propUser }: RequestsListProps) {
             <input 
               type="text" 
               placeholder="Cerca codi PR, descripció, sol·licitant..." 
-              className="input-field text-xs pl-10 py-2.5 w-full bg-white/[0.02] border-white/5 focus:border-brand-primary"
+              className="input-field input-search text-xs py-2.5 w-full bg-white/[0.02] border-white/5 focus:border-brand-primary"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />

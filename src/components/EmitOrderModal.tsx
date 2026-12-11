@@ -71,7 +71,7 @@ function SupplierPicker({ suppliers, selectedId, selectedName, onSelect, onClear
           type="text"
           autoFocus={autoFocus}
           placeholder="Cerca per nom, NIF o categoria..."
-          className="input-field text-xs pl-9"
+          className="input-field input-search text-xs"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
