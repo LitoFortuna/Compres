@@ -90,6 +90,7 @@ export default function RequestDetail({ user }: { user: User }) {
   const [orderItems, setOrderItems] = useState<RequestItem[]>([]);
   const [orderNotes, setOrderNotes] = useState('');
   const [orderDelivery, setOrderDelivery] = useState<OrderDelivery>({});
+  const [orderTotalOverride, setOrderTotalOverride] = useState('');
 
   // Aprovació parcial (articles desmarcats per qui valida) i recepció per entregues
   const [itemsToReject, setItemsToReject] = useState<Set<string>>(new Set());
@@ -389,6 +390,7 @@ export default function RequestDetail({ user }: { user: User }) {
       deliveryCenterName: request.deliveryCenterName || '',
       receiverEmail: request.receiverEmail || ''
     });
+    setOrderTotalOverride('');
     setShowEmitOrderModal(true);
   };
 
@@ -434,7 +436,13 @@ export default function RequestDetail({ user }: { user: User }) {
     const finalItems = orderItems.map(it => isActive(it)
       ? { ...it, productUrl: normalizeUrl(it.productUrl), supplierName: (it.supplierName || '').trim(), finalUnitPrice: Number(it.finalUnitPrice) }
       : it);
-    const finalAmount = itemsFinalTotal(finalItems);
+    // Import total escrit a mà (portes, descomptes...) o, si no n'hi ha, la suma dels articles
+    const manualTotal = orderTotalOverride.trim() === '' ? NaN : Number(orderTotalOverride);
+    if (orderTotalOverride.trim() !== '' && (isNaN(manualTotal) || manualTotal < 0)) {
+      toast.error("L'import total de la comanda no és vàlid");
+      return;
+    }
+    const finalAmount = isNaN(manualTotal) ? itemsFinalTotal(finalItems) : Math.round(manualTotal * 100) / 100;
     const orderSuppliers = getItemSuppliers(finalItems);
     const orderSupplierName = orderSuppliers.map(s => s.name).join(', ');
     const finalActive = activeItems(finalItems);
@@ -1083,17 +1091,17 @@ export default function RequestDetail({ user }: { user: User }) {
             onClick={() => {
               try {
                 exportService.generatePurchaseOrderPDF(request, quotes, attachments);
-                toast.success('Filla de Comanda oficial generada en PDF');
+                toast.success('Full de Comanda oficial generada en PDF');
               } catch (err) {
                 console.error(err);
                 toast.error('Error generant el document PDF');
               }
             }}
             className="btn-secondary py-2 px-4 rounded-xl text-[10px] font-black tracking-widest uppercase flex items-center gap-2 border-brand-primary/30 text-brand-primary hover:bg-brand-primary/10 transition-all shadow-lg"
-            title="Descarregar Filla de Comanda Oficial en PDF amb signatures"
+            title="Descarregar Full de Comanda Oficial en PDF amb signatures"
           >
             <Download size={14} />
-            <span>Filla de Comanda (PDF)</span>
+            <span>Full de Comanda (PDF)</span>
           </button>
           {user.role === 'superadmin' && (
             <button
@@ -1480,6 +1488,8 @@ export default function RequestDetail({ user }: { user: User }) {
           centers={centers}
           delivery={orderDelivery}
           setDelivery={setOrderDelivery}
+          totalOverride={orderTotalOverride}
+          setTotalOverride={setOrderTotalOverride}
           isProcessing={isProcessing}
           onSubmit={handleConfirmEmitOrder}
           onCreateSupplier={handleCreateSupplierFromOrder}

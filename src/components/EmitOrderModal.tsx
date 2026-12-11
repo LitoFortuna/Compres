@@ -129,6 +129,8 @@ interface EmitOrderModalProps {
   centers: { id: string; name: string }[];
   delivery: OrderDelivery;
   setDelivery: (value: OrderDelivery) => void;
+  totalOverride: string; // Import total real escrit a mà (buit = suma dels articles)
+  setTotalOverride: (value: string) => void;
   suppliers: Supplier[];
   orderItems: RequestItem[];
   setOrderItems: (items: RequestItem[]) => void;
@@ -146,7 +148,7 @@ interface EmitOrderModalProps {
  * i el preu unitari acordat. Es pot triar un proveïdor per a tots els articles alhora.
  */
 export function EmitOrderModal({
-  centers, delivery, setDelivery,
+  centers, delivery, setDelivery, totalOverride, setTotalOverride,
   suppliers, orderItems, setOrderItems, adjudicatedAmount,
   orderNotes, setOrderNotes, isProcessing, onCreateSupplier, onSubmit, onClose
 }: EmitOrderModalProps) {
@@ -265,7 +267,28 @@ export function EmitOrderModal({
                 <>Pressupost adjudicat: <strong className="text-slate-200">{euros(adjudicatedAmount)}</strong></>
               )}
             </span>
-            <span>Import total de la comanda: <strong className="text-white text-base">{euros(itemsFinalTotal(orderItems))}</strong></span>
+            <span>Suma dels articles: <strong className="text-white text-base">{euros(itemsFinalTotal(orderItems))}</strong></span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="sm:col-span-2 text-[10px] text-slate-500">
+              Si l'import real és diferent de la suma dels articles (portes, descomptes, IVA...), escriu-lo aquí.
+              Deixa-ho en blanc per fer servir la suma.
+            </div>
+            <div>
+              <label className="text-[10px] font-black text-brand-primary uppercase tracking-widest block mb-1">
+                Import total de la comanda (€)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                className="input-field text-sm font-bold"
+                placeholder={itemsFinalTotal(orderItems).toFixed(2)}
+                value={totalOverride}
+                onChange={(e) => setTotalOverride(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="p-4 rounded-2xl border border-white/5 bg-white/[0.02] grid grid-cols-1 sm:grid-cols-3 gap-3">

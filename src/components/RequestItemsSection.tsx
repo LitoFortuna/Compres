@@ -80,7 +80,7 @@ export function RequestItemsSection({ request, selectable, rejectedIds, onToggle
         ) : (
           <span>Total estimat: <strong className="text-white">{euros(itemsEstimatedTotal(items))}</strong></span>
         )}
-        {ordered && <span>Total comanda: <strong className="text-white">{euros(itemsFinalTotal(items))}</strong></span>}
+        {ordered && <span>Total comanda: <strong className="text-white">{euros(request.finalAmount ?? itemsFinalTotal(items))}</strong></span>}
       </div>
     </div>
   );

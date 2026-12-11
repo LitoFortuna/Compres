@@ -20,7 +20,7 @@ import { SOM_LLAR_LOGO_BASE64 } from './somLlarLogoBase64';
 
 export const exportService = {
   /**
-   * Genera i descarrega la Filla de Comanda Oficial en format PDF
+   * Genera i descarrega la Full de Comanda Oficial en format PDF
    */
   generatePurchaseOrderPDF(
     request: PurchaseRequest,
