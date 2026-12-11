@@ -29,7 +29,7 @@ export function ReceiveItemsModal({ items, isProcessing, onSubmit, onClose }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-      <div className="card max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 md:p-8 border-brand-primary/30 shadow-2xl relative">
+      <div className="card max-w-2xl w-full max-h-[90vh] !overflow-y-auto p-6 md:p-8 border-brand-primary/30 shadow-2xl relative">
         <button onClick={onClose} className="absolute top-6 right-6 text-slate-500 hover:text-white" aria-label="Tancar">
           <X size={20} />
         </button>
