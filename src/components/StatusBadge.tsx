@@ -31,7 +31,7 @@ export default function StatusBadge({ status, className = '' }: StatusBadgeProps
   const badgeClass = themeClasses[status] || config.color || 'bg-white/10 text-slate-400';
 
   return (
-    <span className={`badge shrink-0 text-[10px] py-1 px-3 ${badgeClass} ${className}`}>
+    <span className={`badge shrink-0 whitespace-nowrap inline-flex items-center text-[10px] py-1 px-3 ${badgeClass} ${className}`}>
       {config.label ? config.label.toUpperCase() : status.toUpperCase()}
     </span>
   );
