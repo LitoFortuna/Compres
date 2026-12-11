@@ -35,7 +35,7 @@ import { useCenters } from '../hooks/useCenters';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import StatusBadge from '../components/StatusBadge';
-import { workflowService } from '../services/workflowService';
+import { workflowService, receptionEmails } from '../services/workflowService';
 import { averagePhaseDurations, averageLeadTimes, getStuckRequests, getCurrentPhaseLabel } from '../services/metricsService';
 import { PurchaseRequest, RequestStatus } from '../types';
 
@@ -163,7 +163,7 @@ export default function Dashboard() {
   const myTasks = useMemo(() => {
     if (!user) return [];
     return allRequests
-      .filter(r => workflowService.isTaskOwner(user, r, centers.find(c => c.id === r.destinationCenterId)?.responsibleEmails))
+      .filter(r => workflowService.isTaskOwner(user, r, receptionEmails(r, centers)))
       .sort((a, b) => new Date(a.updatedAt || 0).getTime() - new Date(b.updatedAt || 0).getTime());
   }, [allRequests, user, centers]);
 

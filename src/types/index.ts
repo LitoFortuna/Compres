@@ -126,9 +126,13 @@ export interface PurchaseRequest {
   finalAmount?: number;
   status: RequestStatus;
   
-  // Destí
+  // Destí (on s'utilitzarà)
   destinationCenterId?: string;
   destinationCenterName?: string;
+  // Recepció (on arriba, si és diferent del destí) i persona que la rebrà
+  deliveryCenterId?: string;
+  deliveryCenterName?: string;
+  receiverEmail?: string;
   
   // Control de 3 pressupostos
   requiresThreeQuotes: boolean;

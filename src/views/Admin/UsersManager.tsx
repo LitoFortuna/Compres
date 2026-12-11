@@ -110,15 +110,20 @@ export function UsersManager() {
   // Dues dades completament independents per al formulari
   const [formAreaId, setFormAreaId] = useState('tics');
   const [formLevel, setFormLevel] = useState<HierarchyLevel>(1);
+  // Rol exacte: diversos rols poden compartir nivell (p. ex. N5 Compres i N5 Comptabilitat)
+  const [formRoleKey, setFormRoleKey] = useState('tecnic');
 
   useEffect(() => {
     if (selectedUser) {
       setFormAreaId(normalizeAreaId(selectedUser.areaId || 'tics'));
       const lvl = (selectedUser.hierarchyLevel || dynamicGetHierarchyRole(selectedUser.role).level) as HierarchyLevel;
       setFormLevel(lvl || 1);
+      const byRole = hierarchyLevels.find(l => l.key === selectedUser.role);
+      setFormRoleKey(byRole?.key || hierarchyLevels.find(l => l.level === lvl)?.key || 'tecnic');
     } else {
       setFormAreaId(areas[0]?.id || 'tics');
       setFormLevel((hierarchyLevels[0]?.level as HierarchyLevel) || 1);
+      setFormRoleKey(hierarchyLevels[0]?.key || 'tecnic');
     }
   }, [selectedUser, isModalOpen, areas, hierarchyLevels]);
 
@@ -177,8 +182,9 @@ export function UsersManager() {
     setIsSaving(true);
     const formData = new FormData(e.currentTarget);
     const selectedAreaId = normalizeAreaId(formData.get('areaId') as string);
-    const selectedLevel = Number(formData.get('hierarchyLevel')) as HierarchyLevel;
-    const matchedLevelConfig = hierarchyLevels.find(l => l.level === selectedLevel) || dynamicGetHierarchyRole(selectedLevel);
+    const selectedKey = formData.get('hierarchyLevel') as string;
+    const matchedLevelConfig = hierarchyLevels.find(l => l.key === selectedKey) || dynamicGetHierarchyRole(selectedKey);
+    const selectedLevel = matchedLevelConfig.level as HierarchyLevel;
     const shouldSendWelcome = formData.get('sendWelcomeEmail') === 'on';
 
     const data = {
@@ -361,7 +367,7 @@ export function UsersManager() {
             ) : (
               sortedUsers.map(u => {
                 const userLevel = u.hierarchyLevel || dynamicGetHierarchyRole(u.role).level;
-                const roleConfig = dynamicGetHierarchyRole(userLevel);
+                const roleConfig = hierarchyLevels.find(l => l.key === u.role) || dynamicGetHierarchyRole(userLevel);
                 const areaName = dynamicGetAreaName(u.areaId);
 
                 return (
@@ -531,12 +537,16 @@ export function UsersManager() {
                     </label>
                     <select 
                       name="hierarchyLevel" 
-                      value={formLevel}
-                      onChange={(e) => setFormLevel(Number(e.target.value) as HierarchyLevel)}
+                      value={formRoleKey}
+                      onChange={(e) => {
+                        const cfg = hierarchyLevels.find(l => l.key === e.target.value);
+                        setFormRoleKey(e.target.value);
+                        if (cfg) setFormLevel(cfg.level as HierarchyLevel);
+                      }}
                       className="input-field text-xs font-bold"
                     >
                       {hierarchyLevels.map(l => (
-                        <option key={l.key || l.level} value={l.level}>
+                        <option key={l.key || l.level} value={l.key}>
                           {l.code} - {l.label} {l.active === false ? '(Inactiu)' : ''}
                         </option>
                       ))}
@@ -548,7 +558,7 @@ export function UsersManager() {
 
               {/* Previsualització en temps real del circuit resultant */}
               {(() => {
-                const config = dynamicGetHierarchyRole(formLevel);
+                const config = hierarchyLevels.find(l => l.key === formRoleKey) || dynamicGetHierarchyRole(formLevel);
                 const selectedAreaName = dynamicGetAreaName(formAreaId);
                 return (
                   <div className="p-4 rounded-2xl bg-brand-primary/[0.04] border border-brand-primary/20 space-y-2.5 animate-in fade-in duration-200">

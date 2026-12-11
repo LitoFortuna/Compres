@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workflowService } from './workflowService';
+import { workflowService, receptionEmails } from './workflowService';
 import type { PurchaseRequest, RequestStatus, User, UserRole } from '../types';
 
 const makeUser = (role: UserRole, areaId = 'tics', id: string = role, extra: Partial<User> = {}): User =>
@@ -277,4 +277,18 @@ test('getEligibleApprovers: sense aprovadors hasCover és fals', () => {
 
 test('getEligibleApprovers: estat sense fase d\'aprovació retorna null', () => {
   assert.equal(workflowService.getEligibleApprovers(makeRequest('tancada'), []), null);
+});
+
+test('receptionEmails: centre de recepció (o de destí) i persona receptora', () => {
+  const centers = [
+    { id: 'ofi', responsibleEmails: ['ofi@somllar.cat'] },
+    { id: 'pis', responsibleEmails: ['pis@somllar.cat'] }
+  ];
+  assert.deepEqual(receptionEmails({ destinationCenterId: 'pis' }, centers), ['pis@somllar.cat']);
+  assert.deepEqual(receptionEmails({ destinationCenterId: 'pis', deliveryCenterId: 'ofi' }, centers), ['ofi@somllar.cat']);
+  assert.deepEqual(
+    receptionEmails({ destinationCenterId: 'pis', deliveryCenterId: 'ofi', receiverEmail: 'rep@somllar.cat' }, centers),
+    ['ofi@somllar.cat', 'rep@somllar.cat']
+  );
+  assert.deepEqual(receptionEmails({ receiverEmail: 'OFI@somllar.cat', deliveryCenterId: 'ofi' }, centers), ['ofi@somllar.cat']);
 });

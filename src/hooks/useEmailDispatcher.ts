@@ -2,7 +2,7 @@ import { useNotificationSettings } from './useNotificationSettings';
 import { useUsers } from './useUsers';
 import { useCenters } from './useCenters';
 import { emailService } from '../services/emailService';
-import { workflowService, WorkflowEvent, EventRecipient } from '../services/workflowService';
+import { workflowService, WorkflowEvent, EventRecipient, receptionEmails } from '../services/workflowService';
 import { PurchaseRequest, RequestStatus } from '../types';
 import { normalizeAreaId } from '../constants';
 
@@ -35,7 +35,7 @@ export function useEmailDispatcher() {
       return;
     }
 
-    const centerResponsibleEmails = centers.find(c => c.id === request.destinationCenterId)?.responsibleEmails || [];
+    const centerResponsibleEmails = receptionEmails(request, centers);
     const recipients: EventRecipient[] = workflowService.getEventRecipients(eventKey, request, users, centerResponsibleEmails);
 
     // Destinataris addicionals configurats per rol o llista directa

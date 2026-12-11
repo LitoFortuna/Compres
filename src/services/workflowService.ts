@@ -4,6 +4,21 @@ import { normalizeAreaId, getAreaName, getHierarchyRole } from '../constants';
 const levelOf = (user: User) => user.hierarchyLevel || getHierarchyRole(user.role).level;
 const lower = (email?: string) => (email || '').toLowerCase().trim();
 
+/**
+ * Correus de qui rep la compra: responsables del centre de recepció (o del de destí, si no se n'ha indicat cap)
+ * i la persona receptora indicada a la sol·licitud. Poden confirmar la recepció i reben l'avís de comanda emesa.
+ */
+export const receptionEmails = (
+  request: Pick<PurchaseRequest, 'deliveryCenterId' | 'destinationCenterId' | 'receiverEmail'> | undefined,
+  centers: { id: string; responsibleEmails?: string[] }[]
+): string[] => {
+  if (!request) return [];
+  const centerId = request.deliveryCenterId || request.destinationCenterId;
+  const emails = [...(centers.find(c => c.id === centerId)?.responsibleEmails || [])];
+  if (request.receiverEmail && !emails.map(lower).includes(lower(request.receiverEmail))) emails.push(request.receiverEmail);
+  return emails;
+};
+
 // Rols que ja estan per sobre de tot el circuit d'aprovació (equivalent a startStatus de firestore.rules)
 const ABOVE_APPROVAL_ROLES = ['finances', 'admin_compres', 'comptabilitat', 'gerencia', 'superadmin'];
 
@@ -442,7 +457,7 @@ export const workflowService = {
         const matching = activeUsers.filter(u => responsibles.includes(lower(u.email)));
         return {
           roleName: `Conformitat de Recepció`,
-          scopeDescription: `Responsable del centre de destí${request.destinationCenterName ? ` (${request.destinationCenterName})` : ''}`,
+          scopeDescription: `Responsable de recepció${(request.deliveryCenterName || request.destinationCenterName) ? ` (${request.deliveryCenterName || request.destinationCenterName})` : ''}${request.receiverEmail ? ` o ${request.receiverEmail}` : ''}`,
           users: matching,
           hasCover: matching.length > 0,
           levelNumber: 1

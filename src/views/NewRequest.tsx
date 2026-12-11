@@ -74,6 +74,9 @@ export default function NewRequest({ user }: { user: User }) {
     subcategory: '',
     destinationCenterId: '',
     destinationCenterName: '',
+    deliveryCenterId: '',
+    deliveryCenterName: '',
+    receiverEmail: '',
     itemDescription: '',
     justification: '',
     urgency: 'mitjana' as 'baixa' | 'mitjana' | 'alta' | 'critica',
@@ -396,7 +399,7 @@ export default function NewRequest({ user }: { user: User }) {
 
             <div className="space-y-3">
               <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                Centre de Destí
+                Centre de Destí (on s'utilitzarà)
               </label>
               <CustomSelect
                 placeholder="Selecciona centre"
@@ -414,6 +417,38 @@ export default function NewRequest({ user }: { user: User }) {
                   label: c.name
                 }))}
               />
+            </div>
+
+            <div className="space-y-3">
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                Lloc de Recepció (on arribarà)
+              </label>
+              <CustomSelect
+                placeholder="El mateix que el destí"
+                value={formData.deliveryCenterId}
+                onChange={v => {
+                  const center = centers.find(c => c.id === v);
+                  setFormData({ ...formData, deliveryCenterId: v, deliveryCenterName: center?.name || '' });
+                }}
+                options={[
+                  { value: '', label: 'El mateix que el destí' },
+                  ...(centers || []).map(c => ({ value: c.id, label: c.name }))
+                ]}
+              />
+            </div>
+
+            <div className="space-y-3">
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                Correu de qui ho rebrà (opcional)
+              </label>
+              <input
+                type="email"
+                className="input-field text-sm"
+                placeholder="persona@somllar.cat"
+                value={formData.receiverEmail}
+                onChange={e => setFormData({ ...formData, receiverEmail: e.target.value.trim().toLowerCase() })}
+              />
+              <p className="text-[10px] text-slate-500">Rebrà un avís quan s'emeti la comanda i podrà confirmar-ne la recepció.</p>
             </div>
           </div>
         </section>

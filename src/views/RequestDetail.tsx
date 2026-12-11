@@ -35,7 +35,7 @@ import {
 import { cn } from '../lib/utils';
 import StatusBadge from '../components/StatusBadge';
 import { AddQuoteModal } from '../components/AddQuoteModal';
-import { EmitOrderModal } from '../components/EmitOrderModal';
+import { EmitOrderModal, OrderDelivery } from '../components/EmitOrderModal';
 import { RequestCommentsSection } from '../components/RequestCommentsSection';
 import { useRequestComments } from '../hooks/useRequestComments';
 import { RequestSignatureFlow } from '../components/RequestSignatureFlow';
@@ -52,7 +52,7 @@ import { useNotifications } from '../hooks/useNotifications';
 import { useUsers } from '../hooks/useUsers';
 import { useSuppliers } from '../hooks/useSuppliers';
 import { useEmailDispatcher } from '../hooks/useEmailDispatcher';
-import { workflowService, WorkflowEvent } from '../services/workflowService';
+import { workflowService, WorkflowEvent, receptionEmails } from '../services/workflowService';
 import { fileService } from '../services/fileService';
 import { activityService } from '../services/activityService';
 import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
@@ -89,6 +89,7 @@ export default function RequestDetail({ user }: { user: User }) {
   const [showEmitOrderModal, setShowEmitOrderModal] = useState(false);
   const [orderItems, setOrderItems] = useState<RequestItem[]>([]);
   const [orderNotes, setOrderNotes] = useState('');
+  const [orderDelivery, setOrderDelivery] = useState<OrderDelivery>({});
 
   // Aprovació parcial (articles desmarcats per qui valida) i recepció per entregues
   const [itemsToReject, setItemsToReject] = useState<Set<string>>(new Set());
@@ -115,13 +116,13 @@ export default function RequestDetail({ user }: { user: User }) {
   // Resolució de dades completes del sol·licitant
   const destinationCenter = centers.find(c => c.id === request?.destinationCenterId);
   const destinationCenterName = request?.destinationCenterName || destinationCenter?.name || (request?.destinationCenterId ? request.destinationCenterId : 'Sense centre especificat');
-  const centerResponsibleEmails = destinationCenter?.responsibleEmails || [];
+  const centerResponsibleEmails = receptionEmails(request, centers);
 
   // Notificacions a l'aplicació: mateixos destinataris que els correus de l'esdeveniment
   const notifyInApp = async (event: WorkflowEvent, updatedRequest: PurchaseRequest) => {
     const code = updatedRequest.code || updatedRequest.id;
     const statusLabel = STATUS_LABELS[updatedRequest.status]?.label || updatedRequest.status;
-    const recipients = workflowService.getEventRecipients(event, updatedRequest, users, centerResponsibleEmails);
+    const recipients = workflowService.getEventRecipients(event, updatedRequest, users, receptionEmails(updatedRequest, centers));
     for (const recipient of recipients) {
       if (!recipient.userId || recipient.userId === user.id) continue;
       const isTask = recipient.template === 'task' || recipient.variant === 'center';
@@ -381,6 +382,13 @@ export default function RequestDetail({ user }: { user: User }) {
       };
     }));
     setOrderNotes(comment || '');
+    setOrderDelivery({
+      destinationCenterId: request.destinationCenterId || '',
+      destinationCenterName: request.destinationCenterName || '',
+      deliveryCenterId: request.deliveryCenterId || '',
+      deliveryCenterName: request.deliveryCenterName || '',
+      receiverEmail: request.receiverEmail || ''
+    });
     setShowEmitOrderModal(true);
   };
 
@@ -448,7 +456,9 @@ export default function RequestDetail({ user }: { user: User }) {
         finalAmount: finalAmount,
         items: cleanItemsForSave(finalItems),
         observations: newObservations,
-        orderIssuedAt: new Date().toISOString()
+        orderIssuedAt: new Date().toISOString(),
+        // Lloc de recepció, destí i persona receptora confirmats per Compres
+        ...orderDelivery
       };
 
       await updateRequest(request.id, updateData);
@@ -1172,6 +1182,17 @@ export default function RequestDetail({ user }: { user: User }) {
                 <p className="text-[10px] text-slate-500">Ubicació física o servei destinatari</p>
               </div>
 
+              {/* Lloc de recepció i persona receptora */}
+              <div className="p-4 bg-white/[0.02] border border-white/5 rounded-2xl space-y-1.5">
+                <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-2">
+                  <MapPin size={13} className="text-brand-primary" /> Lloc de Recepció
+                </p>
+                <p className="text-sm font-bold text-slate-200">{request.deliveryCenterName || destinationCenterName}</p>
+                <p className="text-[10px] text-slate-500 break-all">
+                  {request.receiverEmail ? `Ho rebrà: ${request.receiverEmail}` : 'Sense persona receptora indicada'}
+                </p>
+              </div>
+
               {/* 2. Imputació Contable / Projecte */}
               <div className="p-4 bg-white/[0.02] border border-white/5 rounded-2xl space-y-1.5">
                 <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-2">
@@ -1456,6 +1477,9 @@ export default function RequestDetail({ user }: { user: User }) {
           adjudicatedAmount={hasItems(request) && activeCountDetail > 1 ? request.finalAmount : undefined}
           orderNotes={orderNotes}
           setOrderNotes={setOrderNotes}
+          centers={centers}
+          delivery={orderDelivery}
+          setDelivery={setOrderDelivery}
           isProcessing={isProcessing}
           onSubmit={handleConfirmEmitOrder}
           onCreateSupplier={handleCreateSupplierFromOrder}

@@ -116,7 +116,19 @@ function SupplierPicker({ suppliers, selectedId, selectedName, onSelect, onClear
 
 const euros = (n: number) => n.toLocaleString('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 
+// On arriba la compra, on s'utilitzarà i qui la rebrà (es pot ajustar en emetre la comanda)
+export interface OrderDelivery {
+  destinationCenterId?: string;
+  destinationCenterName?: string;
+  deliveryCenterId?: string;
+  deliveryCenterName?: string;
+  receiverEmail?: string;
+}
+
 interface EmitOrderModalProps {
+  centers: { id: string; name: string }[];
+  delivery: OrderDelivery;
+  setDelivery: (value: OrderDelivery) => void;
   suppliers: Supplier[];
   orderItems: RequestItem[];
   setOrderItems: (items: RequestItem[]) => void;
@@ -134,6 +146,7 @@ interface EmitOrderModalProps {
  * i el preu unitari acordat. Es pot triar un proveïdor per a tots els articles alhora.
  */
 export function EmitOrderModal({
+  centers, delivery, setDelivery,
   suppliers, orderItems, setOrderItems, adjudicatedAmount,
   orderNotes, setOrderNotes, isProcessing, onCreateSupplier, onSubmit, onClose
 }: EmitOrderModalProps) {
@@ -253,6 +266,44 @@ export function EmitOrderModal({
               )}
             </span>
             <span>Import total de la comanda: <strong className="text-white text-base">{euros(itemsFinalTotal(orderItems))}</strong></span>
+          </div>
+
+          <div className="p-4 rounded-2xl border border-white/5 bg-white/[0.02] grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1">Lloc de recepció</label>
+              <select
+                className="input-field text-xs"
+                value={delivery.deliveryCenterId || ''}
+                onChange={(e) => setDelivery({ ...delivery, deliveryCenterId: e.target.value, deliveryCenterName: centers.find(c => c.id === e.target.value)?.name || '' })}
+              >
+                <option value="">El mateix que el destí</option>
+                {centers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1">Destí (on s'utilitzarà)</label>
+              <select
+                className="input-field text-xs"
+                value={delivery.destinationCenterId || ''}
+                onChange={(e) => setDelivery({ ...delivery, destinationCenterId: e.target.value, destinationCenterName: centers.find(c => c.id === e.target.value)?.name || '' })}
+              >
+                <option value="">Sense centre</option>
+                {centers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1">Correu de qui ho rebrà</label>
+              <input
+                type="email"
+                className="input-field text-xs"
+                placeholder="persona@somllar.cat"
+                value={delivery.receiverEmail || ''}
+                onChange={(e) => setDelivery({ ...delivery, receiverEmail: e.target.value.trim().toLowerCase() })}
+              />
+            </div>
+            <p className="sm:col-span-3 text-[10px] text-slate-500">
+              Els responsables del lloc de recepció i la persona receptora reben l'avís de comanda emesa i poden confirmar-ne la recepció.
+            </p>
           </div>
 
           <div>

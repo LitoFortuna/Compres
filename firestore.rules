@@ -74,12 +74,15 @@ service cloud.firestore {
     function sameArea(u, req) {
       return string(req.get('areaId', 'social')).lower() == area(u);
     }
-    // Responsable de recepció del centre de destí (centers/{id}.responsibleEmails)
+    // Qui rep la compra: la persona receptora indicada o els responsables del centre de recepció
+    // (o del de destí si no se n'ha indicat cap) (workflowService.receptionEmails)
     function isCenterResponsible(req) {
-      let centerId = req.get('destinationCenterId', '');
-      return centerId is string && centerId != ''
-        && exists(/databases/$(database)/documents/centers/$(centerId))
-        && userEmail() in get(/databases/$(database)/documents/centers/$(centerId)).data.get('responsibleEmails', []);
+      let delivery = req.get('deliveryCenterId', '');
+      let centerId = (delivery is string && delivery != '') ? delivery : req.get('destinationCenterId', '');
+      return (req.get('receiverEmail', '') is string && req.get('receiverEmail', '') != '' && userEmail() == req.get('receiverEmail', '').lower())
+        || (centerId is string && centerId != ''
+          && exists(/databases/$(database)/documents/centers/$(centerId))
+          && userEmail() in get(/databases/$(database)/documents/centers/$(centerId)).data.get('responsibleEmails', []));
     }
 
     // Només Coordinació (N2) o càrrecs superiors creen sol·licituds (workflowService.canCreateRequest)
@@ -147,7 +150,8 @@ service cloud.firestore {
         : s == 'pendent_finances'
           ? ['financeApprovedAt', 'financeComment', 'financeApprovedBy', 'financeApproverRole', 'items', 'estimatedAmount', 'requiresThreeQuotes']
         : s == 'aprovada'
-          ? ['supplierName', 'supplierId', 'productUrl', 'finalAmount', 'orderIssuedAt', 'items']
+          ? ['supplierName', 'supplierId', 'productUrl', 'finalAmount', 'orderIssuedAt', 'items',
+             'deliveryCenterId', 'deliveryCenterName', 'destinationCenterId', 'destinationCenterName', 'receiverEmail']
         : s == 'comanda_emesa' ? ['receivedAt', 'items', 'partiallyReceivedAt']
         : s == 'rebuda' ? ['closedAt']
         : [];

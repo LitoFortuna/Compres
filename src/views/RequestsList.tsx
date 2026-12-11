@@ -24,7 +24,7 @@ import { useAreas } from '../hooks/useAreas';
 import { useCenters } from '../hooks/useCenters';
 import { useAuth } from '../contexts/AuthContext';
 import { STATUS_LABELS, normalizeAreaId } from '../constants';
-import { workflowService } from '../services/workflowService';
+import { workflowService, receptionEmails } from '../services/workflowService';
 import { exportService } from '../services/exportService';
 import { User, RequestStatus, PurchaseRequest } from '../types';
 import { cn } from '../lib/utils';
@@ -42,7 +42,7 @@ export default function RequestsList({ user: propUser }: RequestsListProps) {
   const user = propUser || authUser;
   const { centers } = useCenters();
   const isMyTurn = (r: PurchaseRequest) => !!user &&
-    workflowService.canUserApprove(user, r, centers.find(c => c.id === r.destinationCenterId)?.responsibleEmails) &&
+    workflowService.canUserApprove(user, r, receptionEmails(r, centers)) &&
     !['tancada', 'rebutjada'].includes(r.status);
 
   const [searchTerm, setSearchTerm] = useState('');
