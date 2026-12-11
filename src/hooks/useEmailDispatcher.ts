@@ -4,7 +4,7 @@ import { useCenters } from './useCenters';
 import { emailService } from '../services/emailService';
 import { workflowService, WorkflowEvent, EventRecipient, receptionEmails } from '../services/workflowService';
 import { PurchaseRequest, RequestStatus } from '../types';
-import { normalizeAreaId } from '../constants';
+import { normalizeAreaId, getHierarchyRole } from '../constants';
 
 /**
  * Envia els correus de cada esdeveniment del circuit.
@@ -41,13 +41,22 @@ export function useEmailDispatcher() {
     // Destinataris addicionals configurats per rol o llista directa
     const normArea = normalizeAreaId(request.areaId);
     const additionalRecipients = new Set<string>();
+    // Les còpies per rol d'àrea no van a càrrecs inferiors de qui l'ha registrat o sol·licitat
+    // (p. ex. la d'una direcció no s'informa a la coordinació ni als tècnics de l'àrea)
+    const levelOf = (u?: { hierarchyLevel?: number; role?: string }) => (u ? (u.hierarchyLevel || getHierarchyRole(u.role).level) : 0);
+    const ownerLevel = Math.max(
+      levelOf(users.find(u => u.id === request.createdByUserId)),
+      levelOf(users.find(u => u.id === request.requestingTechnicianId))
+    );
+    const notBelowOwner = (u: { hierarchyLevel?: number; role?: string }) => levelOf(u) >= ownerLevel;
     if (setting?.recipientRoles && setting.recipientRoles.length > 0) {
       setting.recipientRoles.forEach(role => {
         if (role === 'coordinacio' || role === 'direccio_area') {
           const areaUsers = users.filter(u =>
             (u.role === role || (role === 'coordinacio' && u.hierarchyLevel === 2) || (role === 'direccio_area' && u.hierarchyLevel === 3)) &&
             normalizeAreaId(u.areaId) === normArea &&
-            u.active !== false
+            u.active !== false &&
+            notBelowOwner(u)
           );
           areaUsers.forEach(u => additionalRecipients.add(u.email));
         } else {
