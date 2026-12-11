@@ -25,6 +25,9 @@ const getPlatformUrl = (customUrl?: string) => {
 /**
  * Escapa el text introduït pels usuaris abans d'inserir-lo a l'HTML dels correus.
  */
+// Color sòlid d'un degradat: Outlook i altres clients ignoren els degradats
+const solidOf = (gradient: string) => gradient.match(/#[0-9a-fA-F]{6}/)?.[0] || '#059669';
+
 const escapeHtml = (value: unknown): string =>
   String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -119,7 +122,7 @@ export const emailService = {
           
           <!-- Header corporatiu -->
           <tr>
-            <td style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 36px 32px 30px; text-align: center;">
+            <td bgcolor="#059669" style="background-color: #059669; background-image: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 36px 32px 30px; text-align: center;">
               <div style="background-color: rgba(255,255,255,0.2); display: inline-block; padding: 6px 16px; border-radius: 30px; margin-bottom: 12px;">
                 <span style="font-size: 11px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; color: #ffffff;">SOM LLAR</span>
               </div>
@@ -428,7 +431,7 @@ export const emailService = {
           
           <!-- Capçalera corporativa -->
           <tr>
-            <td style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); padding: 32px 32px 26px; text-align: center;">
+            <td bgcolor="#0284c7" style="background-color: #0284c7; background-image: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); padding: 32px 32px 26px; text-align: center;">
               <div style="background-color: rgba(255,255,255,0.2); display: inline-block; padding: 5px 14px; border-radius: 30px; margin-bottom: 10px;">
                 <span style="font-size: 11px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; color: #ffffff;">${copy.badge}</span>
               </div>
@@ -518,7 +521,7 @@ export const emailService = {
               <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin: 24px 0 16px;">
                 <tr>
                   <td align="center">
-                    <a href="${escapeHtml(requestUrl)}" target="_blank" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #ffffff; padding: 15px 36px; font-size: 15px; font-weight: 800; text-decoration: none; border-radius: 12px; display: inline-block; box-shadow: 0 10px 18px -4px rgba(2, 132, 199, 0.35); letter-spacing: 0.02em;">
+                    <a href="${escapeHtml(requestUrl)}" target="_blank" style="background-color: #0284c7; background-image: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #ffffff; padding: 15px 36px; font-size: 15px; font-weight: 800; text-decoration: none; border-radius: 12px; display: inline-block; box-shadow: 0 10px 18px -4px rgba(2, 132, 199, 0.35); letter-spacing: 0.02em;">
                       👉 ${escapeHtml(copy.button)} &rarr;
                     </a>
                   </td>
@@ -793,7 +796,7 @@ export const emailService = {
           
           <!-- Capçalera amb gradent d'estat -->
           <tr>
-            <td style="background: ${bannerColor}; padding: 32px 32px 26px; text-align: center;">
+            <td bgcolor="${solidOf(bannerColor)}" style="background-color: ${solidOf(bannerColor)}; background-image: ${bannerColor}; padding: 32px 32px 26px; text-align: center;">
               <div style="background-color: rgba(255,255,255,0.2); display: inline-block; padding: 5px 14px; border-radius: 30px; margin-bottom: 10px;">
                 <span style="font-size: 11px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; color: #ffffff;">SEGUIMENT DE LA TEVA COMPRA</span>
               </div>
@@ -880,7 +883,7 @@ export const emailService = {
               <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin: 24px 0 16px;">
                 <tr>
                   <td align="center">
-                    <a href="${escapeHtml(requestUrl)}" target="_blank" style="background: ${buttonGradient}; color: #ffffff; padding: 14px 34px; font-size: 14px; font-weight: 800; text-decoration: none; border-radius: 12px; display: inline-block; box-shadow: 0 10px 18px -4px rgba(0,0,0,0.25); letter-spacing: 0.02em;">
+                    <a href="${escapeHtml(requestUrl)}" target="_blank" style="background-color: ${solidOf(buttonGradient)}; background-image: ${buttonGradient}; color: #ffffff; padding: 14px 34px; font-size: 14px; font-weight: 800; text-decoration: none; border-radius: 12px; display: inline-block; box-shadow: 0 10px 18px -4px rgba(0,0,0,0.25); letter-spacing: 0.02em;">
                       ${buttonText}
                     </a>
                   </td>
